@@ -1334,7 +1334,6 @@
     // --- MITTAUSHISTORIA (ETUSIVU 10 VIIMEISINTÄ + KOKO HISTORIA MODAALI) ---
 
     function buildEnrichedHistory(measurements) {
-      // Lasketaan muutos edelliseen mittaukseen ennen mahdollista suodatusta tai rajausta
       return measurements.map((m, idx) => {
         const diff = idx > 0 ? m.weightKg - measurements[idx - 1].weightKg : null;
         return {
@@ -1342,7 +1341,7 @@
           originalIndex: idx,
           diffFromPrev: diff
         };
-      }).reverse(); // Uusin ensin
+      }).reverse();
     }
 
     function createHistoryListItem(item) {
@@ -1494,8 +1493,9 @@
         return [datePart, timePart, weightPart, diffPart, bmiPart].join(';');
       });
 
-      const csvContent = String.fromCharCode(0xFEFF) + [header.join(';'), ...rows].join('\r\n');
-');
+      const lineBreak = String.fromCharCode(13, 10);
+      const bom = String.fromCharCode(0xFEFF);
+      const csvContent = bom + [header.join(';'), ...rows].join(lineBreak);
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
 
