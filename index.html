@@ -1494,7 +1494,7 @@
         return [datePart, timePart, weightPart, diffPart, bmiPart].join(';');
       });
 
-      const csvContent = '﻿' + [header.join(';'), ...rows].join('
+      const csvContent = String.fromCharCode(0xFEFF) + [header.join(';'), ...rows].join('\r\n');
 ');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -1864,10 +1864,17 @@
         return;
       }
 
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      if (session && session.user) {
-        currentUser = session.user;
-        await fetchCloudData();
+      try {
+        const { data: { session }, error } = await supabaseClient.auth.getSession();
+        if (error) {
+          console.error('Istunnon tarkistus epäonnistui:', error.message);
+        }
+        if (session && session.user) {
+          currentUser = session.user;
+          await fetchCloudData();
+        }
+      } catch (err) {
+        console.error('Virhe alustuksessa:', err);
       }
       renderApp();
     }
