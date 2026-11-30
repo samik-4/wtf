@@ -1368,12 +1368,11 @@
 
     function computeLinearTrendSeries(seriesMeasurements) {
       if (!seriesMeasurements || seriesMeasurements.length < 2) {
-        return { points: [], weeklySlopeKg: null };
+        return { points: [], weeklySlopeKg: null, slopePerDay: null, intercept: null, t0: null };
       }
 
       const t0 = new Date(seriesMeasurements[0].timestamp).getTime();
       const msPerDay = 1000 * 60 * 60 * 24;
-      const msPerWeek = msPerDay * 7;
 
       const pts = seriesMeasurements.map(m => ({
         xDays: (new Date(m.timestamp).getTime() - t0) / msPerDay,
@@ -1392,7 +1391,7 @@
 
       const denom = n * sumXX - sumX * sumX;
       if (Math.abs(denom) < 1e-9) {
-        return { points: [], weeklySlopeKg: 0 };
+        return { points: [], weeklySlopeKg: 0, slopePerDay: 0, intercept: null, t0 };
       }
 
       const slopePerDay = (n * sumXY - sumX * sumY) / denom;
@@ -1409,7 +1408,10 @@
           { x: new Date(startPt.xMs).toISOString(), y: Number(startTrendY.toFixed(2)) },
           { x: new Date(endPt.xMs).toISOString(), y: Number(endTrendY.toFixed(2)) }
         ],
-        weeklySlopeKg: slopePerDay * 7
+        weeklySlopeKg: slopePerDay * 7,
+        slopePerDay,
+        intercept,
+        t0
       };
     }
 
@@ -1458,18 +1460,58 @@
         }
       ];
 
-      // Trendiviiva viimeisistä / valitun aikavälin mittauksista
+      // Trendiviiva tavoitepainoon asti, päättyen ennustettuun saavutuspäivään tai alkuperäiseen tavoitepäivään
       const trendInfo = computeLinearTrendSeries(visibleMeasurements);
-      if (showTrendLine && trendInfo.points.length === 2) {
+      if (showTrendLine && trendInfo.points.length === 2 && typeof trendInfo.slopePerDay === 'number') {
+        const trendPoints = [...trendInfo.points];
+        const msPerDay = 1000 * 60 * 60 * 24;
+        const slopePerDay = trendInfo.slopePerDay;
+        const intercept = trendInfo.intercept;
+        const t0 = trendInfo.t0;
+        const endMs = new Date(trendInfo.points[1].x).getTime();
+        const targetW = profile.targetWeightKg;
+
+        const originalTargetMs = new Date(originalTargetTimestamp).getTime();
+        const limitMs = originalTargetMs;
+
+        let reachedTargetBeforeLimit = false;
+        let endPoint = null;
+
+        if (Math.abs(slopePerDay) > 1e-12 && isFinite(limitMs) && limitMs > endMs) {
+          const daysToTargetFromT0 = (targetW - intercept) / slopePerDay;
+          const trendTargetMs = t0 + daysToTargetFromT0 * msPerDay;
+
+          if (isFinite(trendTargetMs) && trendTargetMs > endMs && trendTargetMs <= limitMs) {
+            reachedTargetBeforeLimit = true;
+            endPoint = {
+              x: new Date(trendTargetMs).toISOString(),
+              y: Number(targetW.toFixed(2))
+            };
+          } else {
+            const yAtLimit = intercept + ((limitMs - t0) / msPerDay) * slopePerDay;
+            if (isFinite(yAtLimit)) {
+              endPoint = {
+                x: new Date(limitMs).toISOString(),
+                y: Number(yAtLimit.toFixed(2))
+              };
+            }
+          }
+        }
+
+        if (endPoint) {
+          trendPoints.push(endPoint);
+        }
+
         datasets.push({
-          label: 'Trendiviiva (valittu jakso)',
-          data: trendInfo.points,
+          label: 'Trendiviiva (tavoitepainoon)',
+          data: trendPoints,
           borderColor: '#f59e0b',
           backgroundColor: '#f59e0b',
           borderWidth: 2.5,
           borderDash: [2, 4],
-          pointRadius: 0,
-          pointHoverRadius: 4,
+          pointRadius: endPoint ? [0, 0, reachedTargetBeforeLimit ? 5 : 4] : 0,
+          pointStyle: endPoint ? ['circle', 'circle', reachedTargetBeforeLimit ? 'triangle' : 'circle'] : 'circle',
+          pointHoverRadius: 5,
           tension: 0
         });
       }
