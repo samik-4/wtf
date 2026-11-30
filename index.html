@@ -1471,18 +1471,12 @@
       const heightCm = profile ? profile.heightCm : null;
 
       // Puolipiste erottimena ja pilkku desimaalina suomalaista Exceliä varten (+ UTF-8 BOM)
-      const header = ['Päivämäärä', 'Kellonaika', 'Paino (kg)', 'Muutos edelliseen (kg)', 'BMI'];
-      const rows = measurements.map((m, idx) => {
+      const header = ['Päivämäärä', 'Kellonaika', 'Paino (kg)', 'BMI'];
+      const rows = measurements.map((m) => {
         const d = new Date(m.timestamp);
         const datePart = formatDateFi(d);
-        const timePart = `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
+        const timePart = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
         const weightPart = formatNumFi(m.weightKg, 1);
-
-        let diffPart = '';
-        if (idx > 0) {
-          const diff = m.weightKg - measurements[idx - 1].weightKg;
-          diffPart = formatNumFi(diff, 1);
-        }
 
         let bmiPart = '';
         if (heightCm) {
@@ -1490,7 +1484,7 @@
           bmiPart = formatNumFi(bmi, 1);
         }
 
-        return [datePart, timePart, weightPart, diffPart, bmiPart].join(';');
+        return [datePart, timePart, weightPart, bmiPart].join(';');
       });
 
       const lineBreak = String.fromCharCode(13, 10);
