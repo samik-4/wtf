@@ -435,7 +435,7 @@
       </p>
 
       <div id="configWarning" class="alert-info hidden">
-        <strong>Supabase-asetukset puuttuvat:</strong> Lisää oma <code>SUPABASE_URL</code> ja <code>SUPABASE_ANON_KEY</code> tämän tiedoston alussa olevaan skriptiosioon ennen käyttöä.
+        <strong>Supabase-asetukset puuttuvat:</strong> Lisää oma <code>SUPABASE_URL</code> ja <code>SUPABASE_PUBLISHABLE_KEY</code> tämän tiedoston alussa olevaan skriptiosioon ennen käyttöä.
       </div>
 
       <div id="loginError" class="alert-error hidden"></div>
@@ -462,7 +462,7 @@
         <button type="button" id="setupLogoutBtn" class="btn btn-danger-ghost">Kirjaudu ulos</button>
       </div>
       <p style="color: var(--muted); font-size: 0.92rem; margin-bottom: 18px;">
-        Syötä perustietosi ja tavoitteesi kertaalleen. Voit muokata niitä myöhemmin asetuksista.
+        Syötä perustietosi ja tavoitteesi kertaalleen. Voit muokata niitä myöhemmin ylävalikosta.
       </p>
       <form id="setupForm" class="form-grid">
         <div class="form-grid form-grid-2">
@@ -529,7 +529,8 @@
         <div id="profileSummary" style="font-size: 0.85rem; color: var(--muted);"></div>
       </div>
       <div class="header-actions">
-        <button id="openSettingsBtn" class="btn btn-outline">⚙️ Asetukset</button>
+        <button id="openProfileBtn" class="btn btn-outline">👤 Omat tiedot</button>
+        <button id="openGoalBtn" class="btn btn-outline">🎯 Tavoite</button>
         <button id="logoutBtn" class="btn btn-outline">Kirjaudu ulos</button>
       </div>
     </header>
@@ -593,11 +594,14 @@
     </div>
   </div>
 
-  <!-- ASETUKSET MODAALI -->
-  <div id="settingsModal" class="modal-backdrop hidden">
+  <!-- OMAT TIEDOT MODAALI -->
+  <div id="profileModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h2 class="card-title" style="font-size: 1.2rem;">Muokkaa perustietoja</h2>
-      <form id="settingsForm" class="form-grid">
+      <h2 class="card-title" style="font-size: 1.2rem;">👤 Omat tiedot</h2>
+      <p style="color: var(--muted); font-size: 0.88rem; margin-bottom: 14px;">
+        Perustietoja käytetään painoindeksin (BMI) laskentaan.
+      </p>
+      <form id="profileForm" class="form-grid">
         <div class="form-grid form-grid-2">
           <div class="form-group">
             <label for="editGender">Sukupuoli</label>
@@ -613,6 +617,22 @@
           </div>
         </div>
 
+        <div class="modal-actions">
+          <button type="button" id="closeProfileBtn" class="btn btn-outline">Peruuta</button>
+          <button type="submit" id="saveProfileBtn" class="btn btn-primary">Tallenna tiedot</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TAVOITE MODAALI -->
+  <div id="goalModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="card-title" style="font-size: 1.2rem;">🎯 Tavoite</h2>
+      <p style="color: var(--muted); font-size: 0.88rem; margin-bottom: 14px;">
+        Määritä tavoitepaino sekä aikataulu joko päivämääränä tai viikkotahtina.
+      </p>
+      <form id="goalForm" class="form-grid">
         <div class="form-group">
           <label for="editTargetWeight">Tavoitepaino (kg)</label>
           <input type="text" inputmode="decimal" id="editTargetWeight" required />
@@ -655,8 +675,8 @@
         </div>
 
         <div class="modal-actions">
-          <button type="button" id="closeSettingsBtn" class="btn btn-outline">Peruuta</button>
-          <button type="submit" id="saveSettingsBtn" class="btn btn-primary">Tallenna muutokset</button>
+          <button type="button" id="closeGoalBtn" class="btn btn-outline">Peruuta</button>
+          <button type="submit" id="saveGoalBtn" class="btn btn-primary">Tallenna tavoite</button>
         </div>
       </form>
     </div>
@@ -664,8 +684,7 @@
 
   <script>
     // =========================================================================
-    // SUPABASE-ASETUKSET: Korvaa nämä kahdella arvolla oman Supabase-projektisi
-    // asetuksista (Project Settings -> API -> Project URL & anon public key).
+    // SUPABASE-ASETUKSET (Säilytetty täysin ennallaan)
     // =========================================================================
     const SUPABASE_URL = 'https://kezydsnwnwjubfdtirfe.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_5yfryhpW2LhLk4eJgnGWEg_n8_ZBWKT';
@@ -892,7 +911,7 @@
       return res;
     }
 
-    // --- SUPABASE-PILVITALLENNUS ---
+    // --- SUPABASE-PILVITALLENNUS (Säilytetty täysin yhteensopivana) ---
 
     async function fetchCloudData() {
       if (!supabaseClient || !currentUser) return;
@@ -1360,6 +1379,7 @@
 
     // --- LOMAKKEIDEN TALLENNUS ---
 
+    // 1. Ensimmäisen kerran alustus
     document.getElementById('setupForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const heightEl = document.getElementById('setupHeight');
@@ -1419,6 +1439,7 @@
       if (ok) renderApp();
     });
 
+    // 2. Uuden mittauksen tallennus
     document.getElementById('measurementForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const weightEl = document.getElementById('weightInput');
@@ -1458,13 +1479,61 @@
       }
     });
 
-    document.getElementById('openSettingsBtn').addEventListener('click', () => {
-      const { profile, measurements } = appState;
+    // 3. Omat tiedot -modaali (sukupuoli & pituus)
+    document.getElementById('openProfileBtn').addEventListener('click', () => {
+      const { profile } = appState;
       if (!profile) return;
       document.getElementById('editGender').value = profile.gender;
       document.getElementById('editHeight').value = formatNumFi(profile.heightCm, profile.heightCm % 1 === 0 ? 0 : 1);
+      markInvalid(document.getElementById('editHeight'), false);
+      document.getElementById('profileModal').classList.remove('hidden');
+    });
+
+    document.getElementById('closeProfileBtn').addEventListener('click', () => {
+      document.getElementById('profileModal').classList.add('hidden');
+    });
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const heightEl = document.getElementById('editHeight');
+      const heightVal = parseNumFi(heightEl.value);
+
+      markInvalid(heightEl, isNaN(heightVal) || heightVal < 100 || heightVal > 250);
+      if (isNaN(heightVal) || heightVal < 100 || heightVal > 250) return;
+
+      const btn = document.getElementById('saveProfileBtn');
+      btn.disabled = true;
+      btn.textContent = 'Tallennetaan...';
+
+      // Säilytetään olemassa olevan profile-objektin tavoitekentät ennallaan
+      const updatedProfile = {
+        ...appState.profile,
+        gender: document.getElementById('editGender').value,
+        heightCm: Math.round(heightVal * 10) / 10
+      };
+
+      const ok = await saveCloudData({
+        profile: updatedProfile,
+        measurements: appState.measurements
+      });
+
+      btn.disabled = false;
+      btn.textContent = 'Tallenna tiedot';
+
+      if (ok) {
+        document.getElementById('profileModal').classList.add('hidden');
+        renderApp();
+      }
+    });
+
+    // 4. Tavoite-modaali (tavoitepaino & aikataulu/viikkotahti)
+    document.getElementById('openGoalBtn').addEventListener('click', () => {
+      const { profile, measurements } = appState;
+      if (!profile) return;
       document.getElementById('editTargetWeight').value = formatNumFi(profile.targetWeightKg, 1);
       document.getElementById('editTargetDate').value = formatDateFi(profile.targetDate + 'T08:00:00');
+      markInvalid(document.getElementById('editTargetWeight'), false);
+      markInvalid(document.getElementById('editTargetDate'), false);
 
       if (profile.weeklyRateKg) {
         document.getElementById('editWeeklyRate').value = formatNumFi(profile.weeklyRateKg, 2);
@@ -1482,22 +1551,18 @@
       }
 
       setEditMode('date');
-      document.getElementById('settingsModal').classList.remove('hidden');
+      document.getElementById('goalModal').classList.remove('hidden');
     });
 
-    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
-      document.getElementById('settingsModal').classList.add('hidden');
+    document.getElementById('closeGoalBtn').addEventListener('click', () => {
+      document.getElementById('goalModal').classList.add('hidden');
     });
 
-    document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+    document.getElementById('goalForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const heightEl = document.getElementById('editHeight');
       const targetWeightEl = document.getElementById('editTargetWeight');
-
-      const heightVal = parseNumFi(heightEl.value);
       const targetWeightVal = parseNumFi(targetWeightEl.value);
 
-      markInvalid(heightEl, isNaN(heightVal) || heightVal < 100 || heightVal > 250);
       markInvalid(targetWeightEl, isNaN(targetWeightVal) || targetWeightVal < 30 || targetWeightVal > 300);
 
       let targetDateISO = null;
@@ -1525,15 +1590,16 @@
         }
       }
 
-      if (isNaN(heightVal) || isNaN(targetWeightVal) || !targetDateISO) return;
+      if (isNaN(targetWeightVal) || !targetDateISO) return;
 
-      const btn = document.getElementById('saveSettingsBtn');
+      const btn = document.getElementById('saveGoalBtn');
       btn.disabled = true;
       btn.textContent = 'Tallennetaan...';
 
+      // Säilytetään henkilötiedot (gender, heightCm) ja päivitetään tavoitekentät
       const updatedProfile = {
-        gender: document.getElementById('editGender').value,
-        heightCm: Math.round(heightVal * 10) / 10,
+        gender: appState.profile.gender,
+        heightCm: appState.profile.heightCm,
         targetWeightKg: Math.round(targetWeightVal * 10) / 10,
         targetDate: targetDateISO,
         ...(savedWeeklyRate ? { weeklyRateKg: savedWeeklyRate } : {})
@@ -1545,10 +1611,10 @@
       });
 
       btn.disabled = false;
-      btn.textContent = 'Tallenna muutokset';
+      btn.textContent = 'Tallenna tavoite';
 
       if (ok) {
-        document.getElementById('settingsModal').classList.add('hidden');
+        document.getElementById('goalModal').classList.add('hidden');
         renderApp();
       }
     });
