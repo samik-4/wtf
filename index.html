@@ -1617,24 +1617,43 @@
                   return formatDateTimeFi(items[0].parsed.x);
                 },
                 label: (ctx) => {
-                  let base = `${ctx.dataset.label}: ${formatNumFi(ctx.parsed.y, 1)} kg`;
-                  if (ctx.dataset.label === 'Ennustepolku (vakiovauhti)') {
+                  const lbl = ctx.dataset.label;
+                  if (lbl === 'Mitattu paino') {
+                    return `${lbl}: ${formatNumFi(ctx.parsed.y, 1)} kg`;
+                  }
+                  if (lbl === 'Trendiviiva (tavoitepainoon)' || lbl === 'Trendiviiva (valittu jakso)') {
+                    if (trendInfo.weeklySlopeKg !== null && !isNaN(trendInfo.weeklySlopeKg)) {
+                      const sign = trendInfo.weeklySlopeKg > 0 ? '+' : '';
+                      return `${lbl} (${sign}${formatNumFi(trendInfo.weeklySlopeKg, 2)} kg/vko)`;
+                    }
+                    return lbl;
+                  }
+                  if (lbl === 'Alkuperäinen tavoitepolku') {
+                    const firstMs = new Date(firstAll.timestamp).getTime();
+                    const targetMs = new Date(originalTargetTimestamp).getTime();
+                    const weeks = (targetMs - firstMs) / (1000 * 60 * 60 * 24 * 7);
+                    if (weeks > 0) {
+                      const planRate = (profile.targetWeightKg - firstAll.weightKg) / weeks;
+                      const sign = planRate > 0 ? '+' : '';
+                      return `${lbl} (${sign}${formatNumFi(planRate, 2)} kg/vko)`;
+                    }
+                    return lbl;
+                  }
+                  if (lbl === 'Ennustepolku (vakiovauhti)') {
+                    let text = lbl;
                     if (forecast && typeof forecast.plannedWeeklyRate === 'number' && !isNaN(forecast.plannedWeeklyRate)) {
                       const rateSign = forecast.plannedWeeklyRate > 0 ? '+' : '';
-                      base += ` (${rateSign}${formatNumFi(forecast.plannedWeeklyRate, 2)} kg/vko)`;
+                      text += ` (${rateSign}${formatNumFi(forecast.plannedWeeklyRate, 2)} kg/vko)`;
                     }
                     if (ctx.dataIndex === 1 && forecast) {
                       const d = forecast.daysDiffFromOriginal;
-                      if (d > 0) base += ` (${d} pv edellä aikataulua)`;
-                      else if (d < 0) base += ` (${Math.abs(d)} pv jäljessä aikataulusta)`;
-                      else base += ` (alkuperäisessä aikataulussa)`;
+                      if (d > 0) text += ` • ${d} pv edellä aikataulua`;
+                      else if (d < 0) text += ` • ${Math.abs(d)} pv jäljessä aikataulusta`;
+                      else text += ` • alkuperäisessä aikataulussa`;
                     }
+                    return text;
                   }
-                  if (ctx.dataset.label === 'Trendiviiva (valittu jakso)' && trendInfo.weeklySlopeKg !== null) {
-                    const sign = trendInfo.weeklySlopeKg > 0 ? '+' : '';
-                    base += ` (${sign}${formatNumFi(trendInfo.weeklySlopeKg, 2)} kg/vko)`;
-                  }
-                  return base;
+                  return `${lbl}: ${formatNumFi(ctx.parsed.y, 1)} kg`;
                 }
               }
             }
