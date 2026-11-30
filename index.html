@@ -686,7 +686,6 @@
     <header>
       <div>
         <h1>Painonseuranta</h1>
-        <div id="profileSummary" style="font-size: 0.85rem; color: var(--muted);"></div>
       </div>
       <div class="header-actions">
         <button id="openProfileBtn" class="btn btn-outline">👤 Omat tiedot</button>
@@ -1274,8 +1273,6 @@
       const targetBmi = calculateBMI(profile.targetWeightKg, profile.heightCm);
       const originalTargetDateObj = new Date(profile.targetDate + 'T08:00:00');
 
-      document.getElementById('profileSummary').textContent =
-        `Pituus: ${formatNumFi(profile.heightCm, 0)} cm • Tavoite: ${formatNumFi(profile.targetWeightKg, 1)} kg (alkup. tavoitepäivä ${formatDateFi(originalTargetDateObj)})`;
 
       const forecast = computeConstantRateForecast(profile, measurements);
 
