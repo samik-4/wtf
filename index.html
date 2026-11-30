@@ -1468,43 +1468,41 @@
         });
       }
 
-      // Alkuperäinen tavoitepolku näytetään täydessä näkymässä ("Kaikki") tai kun se osuu alueelle
-      if (selectedChartRange === 'all') {
-        const initialPlanSeries = [
-          { x: firstAll.timestamp, y: firstAll.weightKg },
-          { x: originalTargetTimestamp, y: profile.targetWeightKg }
+      // Alkuperäinen tavoitepolku ja ennustepolku näytetään kaikilla aikaväleillä yhtenäisesti zoomauksen kanssa
+      const initialPlanSeries = [
+        { x: firstAll.timestamp, y: firstAll.weightKg },
+        { x: originalTargetTimestamp, y: profile.targetWeightKg }
+      ];
+
+      datasets.push({
+        label: 'Alkuperäinen tavoitepolku',
+        data: initialPlanSeries,
+        borderColor: '#94a3b8',
+        backgroundColor: '#94a3b8',
+        borderWidth: 2,
+        borderDash: [6, 6],
+        pointRadius: [4, 6],
+        pointStyle: ['circle', 'star'],
+        tension: 0
+      });
+
+      if (allMeasurements.length >= 2 && forecast && !forecast.goalReached) {
+        const updatedPlanSeries = [
+          { x: latestAll.timestamp, y: latestAll.weightKg },
+          { x: forecast.predictedTimestamp, y: profile.targetWeightKg }
         ];
 
         datasets.push({
-          label: 'Alkuperäinen tavoitepolku',
-          data: initialPlanSeries,
-          borderColor: '#94a3b8',
-          backgroundColor: '#94a3b8',
-          borderWidth: 2,
-          borderDash: [6, 6],
-          pointRadius: [4, 6],
-          pointStyle: ['circle', 'star'],
+          label: 'Ennustepolku (vakiovauhti)',
+          data: updatedPlanSeries,
+          borderColor: '#10b981',
+          backgroundColor: '#10b981',
+          borderWidth: 2.5,
+          borderDash: [4, 4],
+          pointRadius: [4, 7],
+          pointStyle: ['circle', 'rectRot'],
           tension: 0
         });
-
-        if (allMeasurements.length >= 2 && forecast && !forecast.goalReached) {
-          const updatedPlanSeries = [
-            { x: latestAll.timestamp, y: latestAll.weightKg },
-            { x: forecast.predictedTimestamp, y: profile.targetWeightKg }
-          ];
-
-          datasets.push({
-            label: 'Ennustepolku (vakiovauhti)',
-            data: updatedPlanSeries,
-            borderColor: '#10b981',
-            backgroundColor: '#10b981',
-            borderWidth: 2.5,
-            borderDash: [4, 4],
-            pointRadius: [4, 7],
-            pointStyle: ['circle', 'rectRot'],
-            tension: 0
-          });
-        }
       }
 
       // Päivitetään kokoruutumodaalin trendiyhteenveto
