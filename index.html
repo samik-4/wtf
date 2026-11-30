@@ -1643,13 +1643,13 @@
             x: {
               type: 'time',
               ...(selectedChartRange !== 'all' ? (() => {
-                const latestMs = new Date(latestAll.timestamp).getTime();
+                const firstVisibleMs = new Date(visibleMeasurements[0].timestamp).getTime();
                 const daysMap = { '10d': 10, '1m': 30, '3m': 90 };
-                const daysBack = daysMap[selectedChartRange] || 0;
+                const spanDays = daysMap[selectedChartRange] || 0;
                 const dayMs = 24 * 60 * 60 * 1000;
                 return {
-                  min: latestMs - daysBack * dayMs,
-                  max: latestMs + Math.max(1, Math.round(daysBack * 0.08)) * dayMs
+                  min: firstVisibleMs,
+                  max: firstVisibleMs + spanDays * dayMs
                 };
               })() : {}),
               time: {
