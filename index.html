@@ -7,6 +7,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -485,6 +487,94 @@
       gap: 10px;
       margin-top: 18px;
     }
+
+    /* Graafin ohjauspalkki ja kokoruutumodaali */
+    .chart-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .range-pills {
+      display: inline-flex;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 3px;
+      flex-wrap: wrap;
+    }
+
+    .range-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .range-btn.active {
+      background: #ffffff;
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    .chart-controls-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .toggle-pill.active {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: var(--primary);
+    }
+
+    .chart-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .modal-card-fullscreen {
+      max-width: 1120px;
+      width: 100%;
+      height: 90vh;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+    }
+
+    .fullscreen-chart-container {
+      position: relative;
+      flex: 1;
+      min-height: 260px;
+      width: 100%;
+    }
   </style>
 </head>
 <body>
@@ -648,12 +738,37 @@
 
     <!-- GRAAFINEN VISUALISOINTI -->
     <div class="card">
-      <div class="card-title">Painokehitys ja tavoitepolut</div>
+      <div class="card-header-row" style="margin-bottom: 10px;">
+        <div class="card-title">Painokehitys ja tavoitepolut</div>
+        <button type="button" id="openFullscreenChartBtn" class="btn btn-outline btn-sm">⛶ Kokoruutu</button>
+      </div>
+
+      <div id="chartControlsBar" class="chart-toolbar hidden">
+        <div class="range-pills" id="mainRangeSwitch">
+          <button type="button" class="range-btn" data-range="10d">10 vrk</button>
+          <button type="button" class="range-btn" data-range="1m">1 kk</button>
+          <button type="button" class="range-btn" data-range="3m">3 kk</button>
+          <button type="button" class="range-btn active" data-range="all">Kaikki</button>
+        </div>
+
+        <div class="chart-controls-right">
+          <button type="button" id="toggleTrendBtn" class="toggle-pill active" aria-pressed="true">
+            📈 Trendiviiva
+          </button>
+          <button type="button" id="resetZoomBtn" class="btn btn-outline btn-sm" title="Palauta zoomaus">
+            ↺ Palauta zoom
+          </button>
+        </div>
+      </div>
+
       <div id="chartEmpty" class="empty-state">
         Lisää ensimmäinen mittaustulos nähdäksesi painokehityksen ja lineaariset tavoitepolut.
       </div>
       <div id="chartWrapper" class="chart-container hidden">
         <canvas id="weightChart"></canvas>
+      </div>
+      <div id="chartHintText" class="chart-hint hidden">
+        Vinkki: Voit zoomata ja vierittää kaaviota (rulla/nipistys/veto) tai avata sen kokoruutuun.
       </div>
     </div>
 
@@ -785,6 +900,45 @@
     </div>
   </div>
 
+  <!-- KOKORUUTUKAAVIO MODAALI -->
+  <div id="chartFullscreenModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-fullscreen">
+      <div class="card-header-row" style="margin-bottom: 10px;">
+        <div>
+          <h2 class="card-title" style="font-size: 1.2rem; margin-bottom: 2px;">📈 Painokehitys – Kokoruutunäkymä</h2>
+          <div id="fullscreenTrendSummary" class="card-subtitle-count"></div>
+        </div>
+        <button type="button" id="closeFullscreenChartBtn" class="btn btn-outline btn-sm">✕ Sulje</button>
+      </div>
+
+      <div class="chart-toolbar">
+        <div class="range-pills" id="fullscreenRangeSwitch">
+          <button type="button" class="range-btn" data-range="10d">10 vrk</button>
+          <button type="button" class="range-btn" data-range="1m">1 kk</button>
+          <button type="button" class="range-btn" data-range="3m">3 kk</button>
+          <button type="button" class="range-btn active" data-range="all">Kaikki</button>
+        </div>
+
+        <div class="chart-controls-right">
+          <button type="button" id="fsToggleTrendBtn" class="toggle-pill active" aria-pressed="true">
+            📈 Trendiviiva
+          </button>
+          <button type="button" id="fsResetZoomBtn" class="btn btn-outline btn-sm" title="Palauta zoomaus">
+            ↺ Palauta zoom
+          </button>
+        </div>
+      </div>
+
+      <div class="fullscreen-chart-container">
+        <canvas id="fullscreenWeightChart"></canvas>
+      </div>
+
+      <div class="chart-hint">
+        Nipistä tai vieritä zoomataksesi ja vedä siirtyäksesi ajassa.
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // SUPABASE-ASETUKSET (Säilytetty täysin ennallaan)
@@ -803,8 +957,15 @@
     };
 
     let weightChart = null;
+    let fullscreenWeightChart = null;
     let setupTargetMode = 'date';
     let editTargetMode = 'date';
+    let selectedChartRange = 'all'; // '10d', '1m', '3m', 'all'
+    let showTrendLine = true;
+
+    if (window.Chart && window.ChartZoom) {
+      Chart.register(window.ChartZoom);
+    }
 
     // --- SUOMALAISET LOKAALIAPUFUNKTIOT ---
 
@@ -1180,34 +1341,106 @@
       }
     }
 
-    // --- KAAVIO ---
+    // --- KAAVIO, AIKAVÄLIT, TRENDIVIIVA, ZOOM JA KOKORUUTU ---
 
-    function renderChart(profile, measurements, forecast) {
-      const chartEmpty = document.getElementById('chartEmpty');
-      const chartWrapper = document.getElementById('chartWrapper');
-
-      if (measurements.length === 0) {
-        chartEmpty.classList.remove('hidden');
-        chartWrapper.classList.add('hidden');
-        return;
+    function filterMeasurementsByRange(measurements, rangeKey) {
+      if (!measurements || measurements.length === 0 || rangeKey === 'all') {
+        return measurements || [];
       }
 
-      chartEmpty.classList.add('hidden');
-      chartWrapper.classList.remove('hidden');
+      const latestTime = new Date(measurements[measurements.length - 1].timestamp).getTime();
+      let daysBack = 0;
+      if (rangeKey === '10d') daysBack = 10;
+      else if (rangeKey === '1m') daysBack = 30;
+      else if (rangeKey === '3m') daysBack = 90;
 
-      const first = measurements[0];
-      const latest = measurements[measurements.length - 1];
-      const originalTargetTimestamp = new Date(profile.targetDate + 'T08:00:00').toISOString();
+      if (!daysBack) return measurements;
 
-      const actualSeries = measurements.map(m => ({
-        x: m.timestamp,
+      const cutoffTime = latestTime - daysBack * 24 * 60 * 60 * 1000;
+      const filtered = measurements.filter(m => new Date(m.timestamp).getTime() >= cutoffTime);
+      // Varmistetaan vähintään viimeinen mittaus tai viimeiset 2 jos mahdollista
+      if (filtered.length === 0) return [measurements[measurements.length - 1]];
+      return filtered;
+    }
+
+    function computeLinearTrendSeries(seriesMeasurements) {
+      if (!seriesMeasurements || seriesMeasurements.length < 2) {
+        return { points: [], weeklySlopeKg: null };
+      }
+
+      const t0 = new Date(seriesMeasurements[0].timestamp).getTime();
+      const msPerDay = 1000 * 60 * 60 * 24;
+      const msPerWeek = msPerDay * 7;
+
+      const pts = seriesMeasurements.map(m => ({
+        xDays: (new Date(m.timestamp).getTime() - t0) / msPerDay,
+        xMs: new Date(m.timestamp).getTime(),
         y: m.weightKg
       }));
 
-      const initialPlanSeries = [
-        { x: first.timestamp, y: first.weightKg },
-        { x: originalTargetTimestamp, y: profile.targetWeightKg }
-      ];
+      const n = pts.length;
+      let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+      for (const p of pts) {
+        sumX += p.xDays;
+        sumY += p.y;
+        sumXY += p.xDays * p.y;
+        sumXX += p.xDays * p.xDays;
+      }
+
+      const denom = n * sumXX - sumX * sumX;
+      if (Math.abs(denom) < 1e-9) {
+        return { points: [], weeklySlopeKg: 0 };
+      }
+
+      const slopePerDay = (n * sumXY - sumX * sumY) / denom;
+      const intercept = (sumY - slopePerDay * sumX) / n;
+
+      const startPt = pts[0];
+      const endPt = pts[pts.length - 1];
+
+      const startTrendY = intercept + slopePerDay * startPt.xDays;
+      const endTrendY = intercept + slopePerDay * endPt.xDays;
+
+      return {
+        points: [
+          { x: new Date(startPt.xMs).toISOString(), y: Number(startTrendY.toFixed(2)) },
+          { x: new Date(endPt.xMs).toISOString(), y: Number(endTrendY.toFixed(2)) }
+        ],
+        weeklySlopeKg: slopePerDay * 7
+      };
+    }
+
+    function syncRangeButtonsUI() {
+      ['#mainRangeSwitch', '#fullscreenRangeSwitch'].forEach(selector => {
+        document.querySelectorAll(`${selector} .range-btn`).forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.range === selectedChartRange);
+        });
+      });
+
+      ['#toggleTrendBtn', '#fsToggleTrendBtn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.classList.toggle('active', showTrendLine);
+          el.setAttribute('aria-pressed', showTrendLine ? 'true' : 'false');
+        }
+      });
+    }
+
+    function buildChartInstance(canvasId, existingChart, profile, allMeasurements, forecast, isFullscreen) {
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      if (existingChart) {
+        existingChart.destroy();
+      }
+
+      const visibleMeasurements = filterMeasurementsByRange(allMeasurements, selectedChartRange);
+      const firstAll = allMeasurements[0];
+      const latestAll = allMeasurements[allMeasurements.length - 1];
+      const originalTargetTimestamp = new Date(profile.targetDate + 'T08:00:00').toISOString();
+
+      const actualSeries = visibleMeasurements.map(m => ({
+        x: m.timestamp,
+        y: m.weightKg
+      }));
 
       const datasets = [
         {
@@ -1215,12 +1448,37 @@
           data: actualSeries,
           borderColor: '#2563eb',
           backgroundColor: '#2563eb',
-          borderWidth: 3,
-          pointRadius: 5,
-          pointHoverRadius: 7,
+          borderWidth: isFullscreen ? 3.5 : 3,
+          pointRadius: isFullscreen ? 6 : 5,
+          pointHoverRadius: isFullscreen ? 8 : 7,
           tension: 0.1
-        },
-        {
+        }
+      ];
+
+      // Trendiviiva viimeisistä / valitun aikavälin mittauksista
+      const trendInfo = computeLinearTrendSeries(visibleMeasurements);
+      if (showTrendLine && trendInfo.points.length === 2) {
+        datasets.push({
+          label: 'Trendiviiva (valittu jakso)',
+          data: trendInfo.points,
+          borderColor: '#f59e0b',
+          backgroundColor: '#f59e0b',
+          borderWidth: 2.5,
+          borderDash: [2, 4],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0
+        });
+      }
+
+      // Alkuperäinen tavoitepolku näytetään täydessä näkymässä ("Kaikki") tai kun se osuu alueelle
+      if (selectedChartRange === 'all') {
+        const initialPlanSeries = [
+          { x: firstAll.timestamp, y: firstAll.weightKg },
+          { x: originalTargetTimestamp, y: profile.targetWeightKg }
+        ];
+
+        datasets.push({
           label: 'Alkuperäinen tavoitepolku',
           data: initialPlanSeries,
           borderColor: '#94a3b8',
@@ -1230,34 +1488,62 @@
           pointRadius: [4, 6],
           pointStyle: ['circle', 'star'],
           tension: 0
-        }
-      ];
-
-      if (measurements.length >= 2 && forecast && !forecast.goalReached) {
-        const updatedPlanSeries = [
-          { x: latest.timestamp, y: latest.weightKg },
-          { x: forecast.predictedTimestamp, y: profile.targetWeightKg }
-        ];
-
-        datasets.push({
-          label: 'Ennustepolku (vakiovauhti)',
-          data: updatedPlanSeries,
-          borderColor: '#10b981',
-          backgroundColor: '#10b981',
-          borderWidth: 2.5,
-          borderDash: [4, 4],
-          pointRadius: [4, 7],
-          pointStyle: ['circle', 'rectRot'],
-          tension: 0
         });
+
+        if (allMeasurements.length >= 2 && forecast && !forecast.goalReached) {
+          const updatedPlanSeries = [
+            { x: latestAll.timestamp, y: latestAll.weightKg },
+            { x: forecast.predictedTimestamp, y: profile.targetWeightKg }
+          ];
+
+          datasets.push({
+            label: 'Ennustepolku (vakiovauhti)',
+            data: updatedPlanSeries,
+            borderColor: '#10b981',
+            backgroundColor: '#10b981',
+            borderWidth: 2.5,
+            borderDash: [4, 4],
+            pointRadius: [4, 7],
+            pointStyle: ['circle', 'rectRot'],
+            tension: 0
+          });
+        }
       }
 
-      const ctx = document.getElementById('weightChart').getContext('2d');
-      if (weightChart) {
-        weightChart.destroy();
+      // Päivitetään kokoruutumodaalin trendiyhteenveto
+      const fsSummary = document.getElementById('fullscreenTrendSummary');
+      if (fsSummary) {
+        const rangeLabels = {
+          '10d': 'Viimeiset 10 vrk',
+          '1m': 'Viimeiset 1 kk',
+          '3m': 'Viimeiset 3 kk',
+          'all': 'Koko seuranta'
+        };
+        let trendText = '';
+        if (trendInfo.weeklySlopeKg !== null && !isNaN(trendInfo.weeklySlopeKg)) {
+          const sign = trendInfo.weeklySlopeKg > 0 ? '+' : '';
+          trendText = ` • Jakson trendi: ${sign}${formatNumFi(trendInfo.weeklySlopeKg, 2)} kg/vko`;
+        }
+        fsSummary.textContent = `${rangeLabels[selectedChartRange] || 'Koko seuranta'} (${visibleMeasurements.length} mittausta)${trendText}`;
       }
 
-      weightChart = new Chart(ctx, {
+      const zoomPluginConfig = window.ChartZoom ? {
+        zoom: {
+          wheel: {
+            enabled: true
+          },
+          pinch: {
+            enabled: true
+          },
+          mode: 'x'
+        },
+        pan: {
+          enabled: true,
+          mode: 'x'
+        }
+      } : {};
+
+      return new Chart(ctx, {
         type: 'line',
         data: { datasets },
         options: {
@@ -1274,9 +1560,13 @@
               position: 'top',
               labels: {
                 usePointStyle: true,
-                padding: 16
+                padding: isFullscreen ? 14 : 16,
+                font: {
+                  size: isFullscreen ? 12 : 11
+                }
               }
             },
+            zoom: zoomPluginConfig,
             tooltip: {
               callbacks: {
                 title: (items) => {
@@ -1291,6 +1581,10 @@
                     else if (d < 0) base += ` (${Math.abs(d)} pv jäljessä aikataulusta)`;
                     else base += ` (alkuperäisessä aikataulussa)`;
                   }
+                  if (ctx.dataset.label === 'Trendiviiva (valittu jakso)' && trendInfo.weeklySlopeKg !== null) {
+                    const sign = trendInfo.weeklySlopeKg > 0 ? '+' : '';
+                    base += ` (${sign}${formatNumFi(trendInfo.weeklySlopeKg, 2)} kg/vko)`;
+                  }
                   return base;
                 }
               }
@@ -1303,6 +1597,7 @@
                 unit: 'day'
               },
               ticks: {
+                maxTicksLimit: isFullscreen ? 10 : 6,
                 callback: function(value) {
                   const d = new Date(value);
                   return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
@@ -1313,6 +1608,7 @@
               }
             },
             y: {
+              grace: '5%',
               title: {
                 display: true,
                 text: 'Paino (kg)'
@@ -1330,6 +1626,90 @@
         }
       });
     }
+
+    function renderChart(profile, measurements, forecast) {
+      const chartEmpty = document.getElementById('chartEmpty');
+      const chartWrapper = document.getElementById('chartWrapper');
+      const controlsBar = document.getElementById('chartControlsBar');
+      const hintText = document.getElementById('chartHintText');
+      const openFsBtn = document.getElementById('openFullscreenChartBtn');
+
+      syncRangeButtonsUI();
+
+      if (!measurements || measurements.length === 0) {
+        chartEmpty.classList.remove('hidden');
+        chartWrapper.classList.add('hidden');
+        controlsBar.classList.add('hidden');
+        hintText.classList.add('hidden');
+        openFsBtn.disabled = true;
+        return;
+      }
+
+      chartEmpty.classList.add('hidden');
+      chartWrapper.classList.remove('hidden');
+      controlsBar.classList.remove('hidden');
+      hintText.classList.remove('hidden');
+      openFsBtn.disabled = false;
+
+      weightChart = buildChartInstance('weightChart', weightChart, profile, measurements, forecast, false);
+
+      if (!document.getElementById('chartFullscreenModal').classList.contains('hidden')) {
+        fullscreenWeightChart = buildChartInstance('fullscreenWeightChart', fullscreenWeightChart, profile, measurements, forecast, true);
+      }
+    }
+
+    function handleChartRangeSelect(newRange) {
+      selectedChartRange = newRange;
+      syncRangeButtonsUI();
+      if (appState.profile && appState.measurements.length > 0) {
+        const forecast = computeConstantRateForecast(appState.profile, appState.measurements);
+        renderChart(appState.profile, appState.measurements, forecast);
+      }
+    }
+
+    function handleToggleTrendLine() {
+      showTrendLine = !showTrendLine;
+      syncRangeButtonsUI();
+      if (appState.profile && appState.measurements.length > 0) {
+        const forecast = computeConstantRateForecast(appState.profile, appState.measurements);
+        renderChart(appState.profile, appState.measurements, forecast);
+      }
+    }
+
+    function resetAllChartZoom() {
+      if (weightChart && typeof weightChart.resetZoom === 'function') {
+        weightChart.resetZoom();
+      }
+      if (fullscreenWeightChart && typeof fullscreenWeightChart.resetZoom === 'function') {
+        fullscreenWeightChart.resetZoom();
+      }
+    }
+
+    document.querySelectorAll('#mainRangeSwitch .range-btn, #fullscreenRangeSwitch .range-btn').forEach(btn => {
+      btn.addEventListener('click', () => handleChartRangeSelect(btn.dataset.range));
+    });
+
+    document.getElementById('toggleTrendBtn').addEventListener('click', handleToggleTrendLine);
+    document.getElementById('fsToggleTrendBtn').addEventListener('click', handleToggleTrendLine);
+
+    document.getElementById('resetZoomBtn').addEventListener('click', resetAllChartZoom);
+    document.getElementById('fsResetZoomBtn').addEventListener('click', resetAllChartZoom);
+
+    document.getElementById('openFullscreenChartBtn').addEventListener('click', () => {
+      if (!appState.profile || appState.measurements.length === 0) return;
+      syncRangeButtonsUI();
+      document.getElementById('chartFullscreenModal').classList.remove('hidden');
+      const forecast = computeConstantRateForecast(appState.profile, appState.measurements);
+      fullscreenWeightChart = buildChartInstance('fullscreenWeightChart', fullscreenWeightChart, appState.profile, appState.measurements, forecast, true);
+    });
+
+    document.getElementById('closeFullscreenChartBtn').addEventListener('click', () => {
+      document.getElementById('chartFullscreenModal').classList.add('hidden');
+      if (fullscreenWeightChart) {
+        fullscreenWeightChart.destroy();
+        fullscreenWeightChart = null;
+      }
+    });
 
     // --- MITTAUSHISTORIA (ETUSIVU 10 VIIMEISINTÄ + KOKO HISTORIA MODAALI) ---
 
