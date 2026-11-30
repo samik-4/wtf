@@ -1441,7 +1441,7 @@
 
       const datasets = [
         {
-          label: 'Toteutunut paino',
+          label: 'Mitattu paino',
           data: actualSeries,
           borderColor: '#2563eb',
           backgroundColor: '#2563eb',
@@ -1572,11 +1572,17 @@
                 },
                 label: (ctx) => {
                   let base = `${ctx.dataset.label}: ${formatNumFi(ctx.parsed.y, 1)} kg`;
-                  if (ctx.dataset.label === 'Ennustepolku (vakiovauhti)' && ctx.dataIndex === 1 && forecast) {
-                    const d = forecast.daysDiffFromOriginal;
-                    if (d > 0) base += ` (${d} pv edellä aikataulua)`;
-                    else if (d < 0) base += ` (${Math.abs(d)} pv jäljessä aikataulusta)`;
-                    else base += ` (alkuperäisessä aikataulussa)`;
+                  if (ctx.dataset.label === 'Ennustepolku (vakiovauhti)') {
+                    if (forecast && typeof forecast.plannedWeeklyRate === 'number' && !isNaN(forecast.plannedWeeklyRate)) {
+                      const rateSign = forecast.plannedWeeklyRate > 0 ? '+' : '';
+                      base += ` (${rateSign}${formatNumFi(forecast.plannedWeeklyRate, 2)} kg/vko)`;
+                    }
+                    if (ctx.dataIndex === 1 && forecast) {
+                      const d = forecast.daysDiffFromOriginal;
+                      if (d > 0) base += ` (${d} pv edellä aikataulua)`;
+                      else if (d < 0) base += ` (${Math.abs(d)} pv jäljessä aikataulusta)`;
+                      else base += ` (alkuperäisessä aikataulussa)`;
+                    }
                   }
                   if (ctx.dataset.label === 'Trendiviiva (valittu jakso)' && trendInfo.weeklySlopeKg !== null) {
                     const sign = trendInfo.weeklySlopeKg > 0 ? '+' : '';
