@@ -1746,6 +1746,11 @@
 
       const delBtn = li.querySelector('button[data-index]');
       delBtn.addEventListener('click', async () => {
+        const confirmed = window.confirm(
+          `Poistetaanko mittaus ${formatNumFi(item.weightKg, 1)} kg (${formatDateTimeFi(item.timestamp)})?`
+        );
+        if (!confirmed) return;
+
         delBtn.disabled = true;
         const idx = parseInt(delBtn.getAttribute('data-index'), 10);
         const nextMeasurements = [...appState.measurements];
