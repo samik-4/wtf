@@ -77,6 +77,12 @@
       transition: all 0.15s ease;
     }
 
+    .btn-sm {
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      border-radius: 8px;
+    }
+
     .btn:disabled {
       opacity: 0.6;
       cursor: not-allowed;
@@ -101,6 +107,22 @@
       background: #f8fafc;
     }
 
+    .btn-ghost-link {
+      background: transparent;
+      color: var(--primary);
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      width: 100%;
+      margin-top: 10px;
+      border: 1px dashed #bfdbfe;
+      background: #f8fafc;
+    }
+
+    .btn-ghost-link:hover:not(:disabled) {
+      background: #eff6ff;
+      border-color: var(--primary);
+    }
+
     .btn-danger-ghost {
       background: transparent;
       color: var(--muted);
@@ -122,11 +144,30 @@
       margin-bottom: 20px;
     }
 
+    .card-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
     .card-title {
       font-size: 1.05rem;
       font-weight: 700;
       margin-bottom: 14px;
       color: var(--text);
+    }
+
+    .card-header-row .card-title {
+      margin-bottom: 0;
+    }
+
+    .card-subtitle-count {
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 500;
     }
 
     /* Setup / Auth View */
@@ -409,6 +450,35 @@
       margin: auto;
     }
 
+    .modal-card-wide {
+      max-width: 680px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-toolbar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .modal-toolbar input {
+      flex: 1;
+      min-width: 180px;
+      padding: 8px 12px;
+      font-size: 0.92rem;
+    }
+
+    .modal-scroll-area {
+      overflow-y: auto;
+      padding-right: 4px;
+      flex: 1;
+      min-height: 120px;
+    }
+
     .modal-actions {
       display: flex;
       justify-content: flex-end;
@@ -531,6 +601,7 @@
       <div class="header-actions">
         <button id="openProfileBtn" class="btn btn-outline">👤 Omat tiedot</button>
         <button id="openGoalBtn" class="btn btn-outline">🎯 Tavoite</button>
+        <button id="openHistoryBtn" class="btn btn-outline">📋 Historia</button>
         <button id="logoutBtn" class="btn btn-outline">Kirjaudu ulos</button>
       </div>
     </header>
@@ -586,11 +657,17 @@
       </div>
     </div>
 
-    <!-- MITTAUSHISTORIA -->
+    <!-- ETUSIVUN MITTAUSHISTORIA (10 VIIMEISINTÄ) -->
     <div class="card">
-      <div class="card-title">Mittaushistoria</div>
+      <div class="card-header-row">
+        <div class="card-title">Viimeisimmät mittaukset</div>
+        <div id="recentHistoryCount" class="card-subtitle-count"></div>
+      </div>
       <div id="historyEmpty" class="empty-state">Ei vielä kirjattuja mittauksia.</div>
       <ul id="historyList" class="history-list"></ul>
+      <button type="button" id="showAllHistoryLinkBtn" class="btn btn-ghost-link hidden">
+        Näytä kaikki mittaukset →
+      </button>
     </div>
   </div>
 
@@ -679,6 +756,32 @@
           <button type="submit" id="saveGoalBtn" class="btn btn-primary">Tallenna tavoite</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- KOKO MITTAUSHISTORIA MODAALI -->
+  <div id="historyModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-wide">
+      <div class="card-header-row" style="margin-bottom: 12px;">
+        <div>
+          <h2 class="card-title" style="font-size: 1.2rem; margin-bottom: 2px;">📋 Koko mittaushistoria</h2>
+          <div id="fullHistorySummary" class="card-subtitle-count"></div>
+        </div>
+        <button type="button" id="exportCsvBtn" class="btn btn-outline btn-sm">⬇️ Lataa CSV</button>
+      </div>
+
+      <div class="modal-toolbar">
+        <input type="text" id="historyFilterInput" placeholder="Suodata päivämäärällä tai painolla (esim. 11.2026 tai 85)..." />
+      </div>
+
+      <div class="modal-scroll-area">
+        <div id="fullHistoryEmpty" class="empty-state hidden">Ei mittauksia.</div>
+        <ul id="fullHistoryList" class="history-list"></ul>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="closeHistoryBtn" class="btn btn-primary">Sulje</button>
+      </div>
     </div>
   </div>
 
@@ -911,7 +1014,7 @@
       return res;
     }
 
-    // --- SUPABASE-PILVITALLENNUS (Säilytetty täysin yhteensopivana) ---
+    // --- SUPABASE-PILVITALLENNUS (Säilytetty täysin muuttumattomana) ---
 
     async function fetchCloudData() {
       if (!supabaseClient || !currentUser) return;
@@ -1069,7 +1172,12 @@
       }
 
       renderChart(profile, measurements, forecast);
-      renderHistory(measurements);
+      renderRecentHistory(measurements);
+
+      // Päivitetään myös koko historian modaali, jos se on parhaillaan auki (esim. poiston jälkeen)
+      if (!document.getElementById('historyModal').classList.contains('hidden')) {
+        renderFullHistoryModal();
+      }
     }
 
     // --- KAAVIO ---
@@ -1223,62 +1331,191 @@
       });
     }
 
-    // --- HISTORIA ---
+    // --- MITTAUSHISTORIA (ETUSIVU 10 VIIMEISINTÄ + KOKO HISTORIA MODAALI) ---
 
-    function renderHistory(measurements) {
+    function buildEnrichedHistory(measurements) {
+      // Lasketaan muutos edelliseen mittaukseen ennen mahdollista suodatusta tai rajausta
+      return measurements.map((m, idx) => {
+        const diff = idx > 0 ? m.weightKg - measurements[idx - 1].weightKg : null;
+        return {
+          ...m,
+          originalIndex: idx,
+          diffFromPrev: diff
+        };
+      }).reverse(); // Uusin ensin
+    }
+
+    function createHistoryListItem(item) {
+      const li = document.createElement('li');
+      li.className = 'history-item';
+
+      let badgeHtml = '';
+      if (item.diffFromPrev !== null && Math.abs(item.diffFromPrev) >= 0.05) {
+        const sign = item.diffFromPrev > 0 ? '+' : '';
+        const cls = item.diffFromPrev <= 0 ? 'badge-down' : 'badge-up';
+        badgeHtml = `<span class="badge ${cls}">${sign}${formatNumFi(item.diffFromPrev, 1)} kg</span>`;
+      }
+
+      li.innerHTML = `
+        <div>
+          <span class="history-weight">${formatNumFi(item.weightKg, 1)} kg</span>
+          ${badgeHtml}
+          <div class="history-date">${formatDateTimeFi(item.timestamp)}</div>
+        </div>
+        <button class="btn btn-danger-ghost" data-index="${item.originalIndex}" title="Poista mittaus">Poista</button>
+      `;
+
+      const delBtn = li.querySelector('button[data-index]');
+      delBtn.addEventListener('click', async () => {
+        delBtn.disabled = true;
+        const idx = parseInt(delBtn.getAttribute('data-index'), 10);
+        const nextMeasurements = [...appState.measurements];
+        nextMeasurements.splice(idx, 1);
+        const ok = await saveCloudData({
+          profile: appState.profile,
+          measurements: nextMeasurements
+        });
+        if (ok) renderApp();
+        else delBtn.disabled = false;
+      });
+
+      return li;
+    }
+
+    function renderRecentHistory(measurements) {
       const list = document.getElementById('historyList');
       const empty = document.getElementById('historyEmpty');
+      const countEl = document.getElementById('recentHistoryCount');
+      const showAllBtn = document.getElementById('showAllHistoryLinkBtn');
+
       list.innerHTML = '';
 
       if (measurements.length === 0) {
         empty.classList.remove('hidden');
+        countEl.textContent = '';
+        showAllBtn.classList.add('hidden');
         return;
       }
+
       empty.classList.add('hidden');
+      const enriched = buildEnrichedHistory(measurements);
+      const recent10 = enriched.slice(0, 10);
 
-      const indexed = measurements.map((m, idx) => ({ ...m, originalIndex: idx })).reverse();
+      if (measurements.length > 10) {
+        countEl.textContent = `Näytetään 10 / ${measurements.length} mittausta`;
+        showAllBtn.textContent = `Näytä kaikki mittaukset (${measurements.length}) →`;
+        showAllBtn.classList.remove('hidden');
+      } else {
+        countEl.textContent = `Yhteensä ${measurements.length} ${measurements.length === 1 ? 'mittaus' : 'mittausta'}`;
+        showAllBtn.classList.add('hidden');
+      }
 
-      indexed.forEach((item, pos) => {
-        const li = document.createElement('li');
-        li.className = 'history-item';
-
-        let badgeHtml = '';
-        if (pos < indexed.length - 1) {
-          const prev = indexed[pos + 1];
-          const diff = item.weightKg - prev.weightKg;
-          if (Math.abs(diff) >= 0.05) {
-            const sign = diff > 0 ? '+' : '';
-            const cls = diff <= 0 ? 'badge-down' : 'badge-up';
-            badgeHtml = `<span class="badge ${cls}">${sign}${formatNumFi(diff, 1)} kg</span>`;
-          }
-        }
-
-        li.innerHTML = `
-          <div>
-            <span class="history-weight">${formatNumFi(item.weightKg, 1)} kg</span>
-            ${badgeHtml}
-            <div class="history-date">${formatDateTimeFi(item.timestamp)}</div>
-          </div>
-          <button class="btn btn-danger-ghost" data-index="${item.originalIndex}" title="Poista mittaus">Poista</button>
-        `;
-        list.appendChild(li);
-      });
-
-      list.querySelectorAll('button[data-index]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          const idx = parseInt(btn.getAttribute('data-index'), 10);
-          const nextMeasurements = [...appState.measurements];
-          nextMeasurements.splice(idx, 1);
-          const ok = await saveCloudData({
-            profile: appState.profile,
-            measurements: nextMeasurements
-          });
-          if (ok) renderApp();
-          else btn.disabled = false;
-        });
+      recent10.forEach(item => {
+        list.appendChild(createHistoryListItem(item));
       });
     }
+
+    function renderFullHistoryModal() {
+      const list = document.getElementById('fullHistoryList');
+      const empty = document.getElementById('fullHistoryEmpty');
+      const summaryEl = document.getElementById('fullHistorySummary');
+      const exportBtn = document.getElementById('exportCsvBtn');
+      const filterTerm = document.getElementById('historyFilterInput').value.trim().toLowerCase();
+
+      list.innerHTML = '';
+      const allMeasurements = appState.measurements;
+      exportBtn.disabled = allMeasurements.length === 0;
+
+      if (allMeasurements.length === 0) {
+        empty.textContent = 'Ei vielä kirjattuja mittauksia.';
+        empty.classList.remove('hidden');
+        summaryEl.textContent = '0 mittausta';
+        return;
+      }
+
+      const enriched = buildEnrichedHistory(allMeasurements);
+      const filtered = filterTerm
+        ? enriched.filter(item => {
+            const dateStr = formatDateTimeFi(item.timestamp).toLowerCase();
+            const weightStr = formatNumFi(item.weightKg, 1).toLowerCase();
+            return dateStr.includes(filterTerm) || weightStr.includes(filterTerm);
+          })
+        : enriched;
+
+      summaryEl.textContent = filterTerm
+        ? `Näytetään ${filtered.length} / ${allMeasurements.length} mittausta`
+        : `Yhteensä ${allMeasurements.length} mittausta (uusin ensin)`;
+
+      if (filtered.length === 0) {
+        empty.textContent = 'Hakuehdolla ei löytynyt mittauksia.';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      filtered.forEach(item => {
+        list.appendChild(createHistoryListItem(item));
+      });
+    }
+
+    function openHistoryModal() {
+      document.getElementById('historyFilterInput').value = '';
+      renderFullHistoryModal();
+      document.getElementById('historyModal').classList.remove('hidden');
+    }
+
+    function exportMeasurementsToCSV() {
+      const measurements = appState.measurements;
+      if (!measurements || measurements.length === 0) return;
+
+      const { profile } = appState;
+      const heightCm = profile ? profile.heightCm : null;
+
+      // Puolipiste erottimena ja pilkku desimaalina suomalaista Exceliä varten (+ UTF-8 BOM)
+      const header = ['Päivämäärä', 'Kellonaika', 'Paino (kg)', 'Muutos edelliseen (kg)', 'BMI'];
+      const rows = measurements.map((m, idx) => {
+        const d = new Date(m.timestamp);
+        const datePart = formatDateFi(d);
+        const timePart = `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
+        const weightPart = formatNumFi(m.weightKg, 1);
+
+        let diffPart = '';
+        if (idx > 0) {
+          const diff = m.weightKg - measurements[idx - 1].weightKg;
+          diffPart = formatNumFi(diff, 1);
+        }
+
+        let bmiPart = '';
+        if (heightCm) {
+          const bmi = calculateBMI(m.weightKg, heightCm);
+          bmiPart = formatNumFi(bmi, 1);
+        }
+
+        return [datePart, timePart, weightPart, diffPart, bmiPart].join(';');
+      });
+
+      const csvContent = '﻿' + [header.join(';'), ...rows].join('
+');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const todayStr = dateToISODateString(new Date());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `painonseuranta_${todayStr}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('openHistoryBtn').addEventListener('click', openHistoryModal);
+    document.getElementById('showAllHistoryLinkBtn').addEventListener('click', openHistoryModal);
+    document.getElementById('closeHistoryBtn').addEventListener('click', () => {
+      document.getElementById('historyModal').classList.add('hidden');
+    });
+    document.getElementById('historyFilterInput').addEventListener('input', renderFullHistoryModal);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportMeasurementsToCSV);
 
     // --- TILAN VAIHTO (PÄIVÄMÄÄRÄ VS. LASKENTA) ---
 
@@ -1505,7 +1742,6 @@
       btn.disabled = true;
       btn.textContent = 'Tallennetaan...';
 
-      // Säilytetään olemassa olevan profile-objektin tavoitekentät ennallaan
       const updatedProfile = {
         ...appState.profile,
         gender: document.getElementById('editGender').value,
@@ -1596,7 +1832,6 @@
       btn.disabled = true;
       btn.textContent = 'Tallennetaan...';
 
-      // Säilytetään henkilötiedot (gender, heightCm) ja päivitetään tavoitekentät
       const updatedProfile = {
         gender: appState.profile.gender,
         heightCm: appState.profile.heightCm,
